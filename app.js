@@ -122,4 +122,16 @@ window.drawHeat=function(host,rows,onSelect){
  }
 };
 
-function renderHeatModes(h){const host=$('heat'),controls=$('muscles');controls.innerHTML='';const bar=document.createElement('div');bar.className='row';const periods=document.createElement('div');periods.className='row';controls.before(bar,periods);host.before(bar,periods);let mode='current',n=7;function paint(){periods.hidden=mode==='current';if(mode==='current'){window.drawHeat(host,h.muscles.map(r=>({...r,reference_sets:h.reference_sets||12})),()=>{});return}const rows=h.accumulated?.[n];if(!rows){if(window.heatTimer)clearInterval(window.heatTimer);host.textContent='กรุณาอัปเดต Heatmap.gs เพื่อใช้โหมดสะสม';return}window.drawHeat(host,rows.map(r=>({...r,accumulated:true})),()=>{})}for(const [key,label] of [['current','สถานะปัจจุบัน'],['total','ปริมาณสะสม']]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{mode=key;paint()};bar.append(b)}for(const k of [7,14,30,90]){const b=document.createElement('button');b.textContent=k+' วัน';b.onclick=()=>{n=k;paint()};periods.append(b)}paint()}
+function renderHeatModes(h){
+ const host=$('heat'),controls=$('muscles');controls.innerHTML='';
+ const panel=document.createElement('div');panel.style.cssText='display:grid;gap:10px;margin:0 0 14px';
+ const bar=document.createElement('div');bar.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px';
+ const periods=document.createElement('div');periods.style.cssText='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 0;border-top:1px solid #e2e8f0';
+ const label=document.createElement('small');label.textContent='ช่วงเวลาสะสมย้อนหลัง';label.style.display='block';
+ const periodPanel=document.createElement('div');periodPanel.append(label,periods);
+ panel.append(bar,periodPanel);host.before(panel);
+ let mode='current',n=7;const modes=[],ranges=[];
+ function paint(){periodPanel.hidden=mode==='current';modes.forEach(([k,b])=>{b.className=k===mode?'':'muted';b.setAttribute('aria-pressed',String(k===mode))});ranges.forEach(([k,b])=>{b.className=k===n?'':'muted';b.setAttribute('aria-pressed',String(k===n))});if(mode==='current'){window.drawHeat(host,h.muscles.map(r=>({...r,reference_sets:h.reference_sets||12})),()=>{});return}const rows=h.accumulated?.[n];if(!rows){if(window.heatTimer)clearInterval(window.heatTimer);host.textContent='กรุณาอัปเดต Heatmap.gs เพื่อใช้โหมดสะสม';return}window.drawHeat(host,rows.map(r=>({...r,accumulated:true})),()=>{})}
+ for(const [key,title] of [['current','สถานะปัจจุบัน'],['total','ปริมาณสะสม']]){const b=document.createElement('button');b.textContent=title;b.style.cssText='min-width:0;padding:10px 4px;font-size:14px';b.onclick=()=>{mode=key;paint()};bar.append(b);modes.push([key,b])}
+ for(const k of [7,14,30,90]){const b=document.createElement('button');b.textContent=k+' วัน';b.style.cssText='min-width:0;padding:9px 3px;font-size:13px';b.onclick=()=>{n=k;paint()};periods.append(b);ranges.push([k,b])}paint()
+}
