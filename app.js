@@ -121,24 +121,6 @@ const thaiDay=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Bangkok'
 const aiDayOffset=n=>new Date(Date.now()-n*86400000).toLocaleDateString('en-CA',{timeZone:'Asia/Bangkok'});
 function pendingAI(){try{return JSON.parse(localStorage.getItem(aiPendingKey)||'[]')}catch{return []}}
 function storePendingAI(r){localStorage.setItem(aiPendingKey,JSON.stringify([r,...pendingAI().filter(x=>x.report_id!==r.report_id)]))}
-const watchConfigKey='sl_watch_config_v1';
-function watchConfig(){try{return JSON.parse(localStorage.getItem(watchConfigKey)||'{}')}catch{return {}}}
-async function watchPush(message, test=false){
- const c=watchConfig();const topic=c.topic||'sl-watch-8f3c92b7e641ad05c829f74b';
- if(!/^[A-Za-z0-9_-]{1,64}$/.test(topic))throw Error('ชื่อ Topic ไม่ถูกต้อง');
- const privateMode=Boolean(c.token&&c.privateTopic);
- const body=test?'ทดสอบการแจ้งเตือน StrengthLog':privateMode?message:'รายงาน AI พร้อมอ่านใน StrengthLog';
- if(!body)throw Error('ไม่มีข้อความสรุป');
- const headers={'Content-Type':'text/plain;charset=UTF-8'};
- if(privateMode){headers.Authorization='Bearer '+c.token;headers.Title='StrengthLog';}
- const response=await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{method:'POST',headers,body,cache:'no-store'});
- if(!response.ok)throw Error('ntfy HTTP '+response.status);
-}
-async function notifyWorkout(r){
- if(!watchConfig().enabled)return '';
- const key='sl_watch_sent_'+r.report_id;if(localStorage.getItem(key))return 'แจ้งเตือนแล้ว';
- await watchPush(r.short_report||'');localStorage.setItem(key,'yes');return 'ส่งแจ้งเตือนแล้ว';
-}
 async function persistAI(r){storePendingAI(r);await api('saveAIReport',r);localStorage.setItem(aiPendingKey,JSON.stringify(pendingAI().filter(x=>x.report_id!==r.report_id)));return r}
 async function createAIReport(q,from,to,sid=''){
  const id=sid?'workout-'+sid:crypto.randomUUID();
@@ -155,15 +137,11 @@ async function createAIReport(q,from,to,sid=''){
 }
 async function finishedAI(sid){
  const host=$('finishedAI');if(!host)return;
- const analyze=async()=>{host.textContent='กำลังวิเคราะห์ AI…';try{const r=await createAIReport('วิเคราะห์การฝึกครั้งที่เพิ่งจบ',thaiDay(),thaiDay(),sid);host.textContent='บันทึกรายงาน AI แล้ว';host.append(button('เปิดรายงาน',()=>show('coach')));try{const status=await notifyWorkout(r);if(status)host.append(document.createTextNode(' · '+status))}catch(e){host.append(document.createTextNode(' · แจ้งเตือนไม่สำเร็จ: '+e.message));host.append(button('ลองส่งแจ้งเตือนอีกครั้ง',async()=>{try{await notifyWorkout(r);host.append(document.createTextNode(' · ส่งแจ้งเตือนแล้ว'))}catch(err){alert(err.message)}},'muted'))}}catch(e){host.textContent='บันทึกการฝึกสำเร็จ แต่ AI ไม่สำเร็จ: '+e.message;host.append(button('ลองอีกครั้ง',analyze,'muted'))}};
+ const analyze=async()=>{host.textContent='กำลังวิเคราะห์ AI…';try{const r=await createAIReport('วิเคราะห์การฝึกครั้งที่เพิ่งจบ',thaiDay(),thaiDay(),sid);host.textContent='บันทึกรายงาน AI แล้ว';host.append(button('เปิดรายงาน',()=>show('coach')))}catch(e){host.textContent='บันทึกการฝึกสำเร็จ แต่ AI ไม่สำเร็จ: '+e.message;host.append(button('ลองอีกครั้ง',analyze,'muted'))}};
  if(localStorage.getItem(aiAutoKey)==='yes')await analyze();else host.append(button('วิเคราะห์การฝึกครั้งนี้',async()=>{if(confirm('ยินยอมส่งข้อมูลการฝึกไปยัง OpenAI API?'))await analyze()}));
 }
 async function coach(){
  view.innerHTML='<h1>AI Coach</h1>'+card('วิเคราะห์การฝึก','<p id="aiQuota"></p><p><label><input type="checkbox" style="width:auto" id="autoAI"> วิเคราะห์อัตโนมัติเมื่อจบการฝึก (ยินยอมส่งข้อมูลไป OpenAI API)</label></p><label>ช่วงเวลา <select id="aiDays"><option value="1">วันนี้</option><option value="5">5 วัน</option><option value="7" selected>7 วัน</option><option value="14">14 วัน</option><option value="30">30 วัน</option><option value="custom">กำหนดเอง</option></select></label><div id="aiDates" hidden><label>จาก <input type="date" id="aiFrom"></label><label>ถึง <input type="date" id="aiTo"></label></div><textarea id="question" maxlength="2200" placeholder="คำถามเพิ่มเติม (ไม่บังคับ)"></textarea><p><label><input type="checkbox" style="width:auto" id="consent"> ยินยอมส่งข้อมูลการฝึกไปยัง OpenAI API</label></p><div class="row" id="aiButtons"></div>')+card('รายงาน AI Coach','<p id="reportDate" class="coachMeta"></p><div id="answer" class="coachReport">เลือกรายงานเพื่อเปิดดู</div><div id="reportActions" class="row"></div>')+card('ประวัติรายงาน','<label>กรองวันที่ <input type="date" id="reportFilter"></label><div id="reportHistory"></div>');
- const wc=watchConfig();const panel=document.createElement('div');panel.innerHTML='<h3>แจ้งเตือนนาฬิกา ntfy</h3><label><input type="checkbox" id="watchEnabled" style="width:auto"> ส่งทันทีหลังจบการฝึก</label><label>Topic <input id="watchTopic" autocomplete="off"></label><p>ช่องสาธารณะส่งเพียงข้อความว่ารายงานพร้อมอ่าน ไม่ส่งข้อมูลการฝึก</p><label>Access token สำหรับช่องส่วนตัว (ถ้ามี) <input type="password" id="watchToken" autocomplete="off"></label><label><input type="checkbox" id="watchPrivate" style="width:auto"> ยืนยันว่า Topic จำกัดสิทธิ์อ่านและเขียนแล้ว</label><div id="watchButtons" class="row"></div><p id="watchStatus"></p>'; $('aiButtons').after(panel);
- $('watchEnabled').checked=wc.enabled!==false;$('watchTopic').value=wc.topic||'sl-watch-8f3c92b7e641ad05c829f74b';$('watchToken').value=wc.token||'';$('watchPrivate').checked=!!wc.privateTopic;
- const saveWatch=()=>{const c={enabled:$('watchEnabled').checked,topic:$('watchTopic').value.trim(),token:$('watchToken').value.trim(),privateTopic:$('watchPrivate').checked};if(!/^[A-Za-z0-9_-]{1,64}$/.test(c.topic))throw Error('ชื่อ Topic ไม่ถูกต้อง');if(c.privateTopic&&!c.token)throw Error('กรุณาระบุ Access token');localStorage.setItem(watchConfigKey,JSON.stringify(c));$('watchStatus').textContent='บันทึกการตั้งค่าแล้ว';};
- add('watchButtons','บันทึกการแจ้งเตือน',saveWatch,'muted');add('watchButtons','ทดสอบส่งทันที',async()=>{try{saveWatch();$('watchStatus').textContent='กำลังส่งข้อความทดสอบ…';await watchPush('',true);$('watchStatus').textContent='เซิร์ฟเวอร์รับข้อความทดสอบแล้ว'}catch(e){$('watchStatus').textContent='ส่งไม่สำเร็จ: '+e.message}},'muted');
  $('autoAI').checked=localStorage.getItem(aiAutoKey)==='yes';$('autoAI').onchange=()=>localStorage.setItem(aiAutoKey,$('autoAI').checked?'yes':'no');
  $('aiFrom').value=aiDayOffset(6);$('aiTo').value=thaiDay();$('aiDays').onchange=()=>{$('aiDates').hidden=$('aiDays').value!=='custom'};
  const display=r=>{$('reportDate').textContent=(r.date_from||'')+' – '+(r.date_to||'')+' · '+r.question;$('answer').innerHTML=coachMarkup(r.full_report);$('reportActions').replaceChildren();add('reportActions','ส่งออก TXT',()=>{const url=URL.createObjectURL(new Blob([r.full_report],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='StrengthLog-AI.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},'muted')};
