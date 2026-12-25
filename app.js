@@ -129,8 +129,8 @@ async function watchPush(message, test=false){
  const privateMode=Boolean(c.token&&c.privateTopic);
  const body=test?'ทดสอบการแจ้งเตือน StrengthLog':privateMode?message:'รายงาน AI พร้อมอ่านใน StrengthLog';
  if(!body)throw Error('ไม่มีข้อความสรุป');
- const headers={'Content-Type':'text/plain;charset=UTF-8','Title':'StrengthLog'};
- if(privateMode)headers.Authorization='Bearer '+c.token;
+ const headers={'Content-Type':'text/plain;charset=UTF-8'};
+ if(privateMode){headers.Authorization='Bearer '+c.token;headers.Title='StrengthLog';}
  const response=await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{method:'POST',headers,body,cache:'no-store'});
  if(!response.ok)throw Error('ntfy HTTP '+response.status);
 }
@@ -163,7 +163,7 @@ async function coach(){
  const wc=watchConfig();const panel=document.createElement('div');panel.innerHTML='<h3>แจ้งเตือนนาฬิกา ntfy</h3><label><input type="checkbox" id="watchEnabled" style="width:auto"> ส่งทันทีหลังจบการฝึก</label><label>Topic <input id="watchTopic" autocomplete="off"></label><p>ช่องสาธารณะส่งเพียงข้อความว่ารายงานพร้อมอ่าน ไม่ส่งข้อมูลการฝึก</p><label>Access token สำหรับช่องส่วนตัว (ถ้ามี) <input type="password" id="watchToken" autocomplete="off"></label><label><input type="checkbox" id="watchPrivate" style="width:auto"> ยืนยันว่า Topic จำกัดสิทธิ์อ่านและเขียนแล้ว</label><div id="watchButtons" class="row"></div><p id="watchStatus"></p>'; $('aiButtons').after(panel);
  $('watchEnabled').checked=wc.enabled!==false;$('watchTopic').value=wc.topic||'sl-watch-8f3c92b7e641ad05c829f74b';$('watchToken').value=wc.token||'';$('watchPrivate').checked=!!wc.privateTopic;
  const saveWatch=()=>{const c={enabled:$('watchEnabled').checked,topic:$('watchTopic').value.trim(),token:$('watchToken').value.trim(),privateTopic:$('watchPrivate').checked};if(!/^[A-Za-z0-9_-]{1,64}$/.test(c.topic))throw Error('ชื่อ Topic ไม่ถูกต้อง');if(c.privateTopic&&!c.token)throw Error('กรุณาระบุ Access token');localStorage.setItem(watchConfigKey,JSON.stringify(c));$('watchStatus').textContent='บันทึกการตั้งค่าแล้ว';};
- add('watchButtons','บันทึกการแจ้งเตือน',saveWatch,'muted');add('watchButtons','ทดสอบส่งทันที',async()=>{saveWatch();try{await watchPush('',true);$('watchStatus').textContent='เซิร์ฟเวอร์รับข้อความทดสอบแล้ว'}catch(e){$('watchStatus').textContent='ส่งไม่สำเร็จ: '+e.message}},'muted');
+ add('watchButtons','บันทึกการแจ้งเตือน',saveWatch,'muted');add('watchButtons','ทดสอบส่งทันที',async()=>{try{saveWatch();$('watchStatus').textContent='กำลังส่งข้อความทดสอบ…';await watchPush('',true);$('watchStatus').textContent='เซิร์ฟเวอร์รับข้อความทดสอบแล้ว'}catch(e){$('watchStatus').textContent='ส่งไม่สำเร็จ: '+e.message}},'muted');
  $('autoAI').checked=localStorage.getItem(aiAutoKey)==='yes';$('autoAI').onchange=()=>localStorage.setItem(aiAutoKey,$('autoAI').checked?'yes':'no');
  $('aiFrom').value=aiDayOffset(6);$('aiTo').value=thaiDay();$('aiDays').onchange=()=>{$('aiDates').hidden=$('aiDays').value!=='custom'};
  const display=r=>{$('reportDate').textContent=(r.date_from||'')+' – '+(r.date_to||'')+' · '+r.question;$('answer').innerHTML=coachMarkup(r.full_report);$('reportActions').replaceChildren();add('reportActions','ส่งออก TXT',()=>{const url=URL.createObjectURL(new Blob([r.full_report],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='StrengthLog-AI.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},'muted')};
