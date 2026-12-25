@@ -128,11 +128,11 @@ async function createAIReport(q,from,to,sid=''){
  const old=saved.find(x=>x.report_id===id);if(old)return old;
  const pending=pendingAI().find(x=>x.report_id===id);if(pending)return persistAI(pending);
  const days=Math.max(1,Math.round((Date.parse(to)-Date.parse(from))/86400000)+1);
- const question=q+'\\nช่วงวันที่ '+from+' ถึง '+to+(sid?' เน้น session_id '+sid:'')+'\\nใช้เฉพาะข้อมูลที่มีจริงในช่วงที่ขอ หากไม่สามารถระบุช่วงหรือเซสชันได้ให้แจ้งตรงๆ ไม่เดา เปรียบเทียบย้อนหลังเมื่อมีข้อมูลจริง จัด Markdown ภาษาไทย หัวข้อ ## ภาพรวมการฝึก, สิ่งที่ทำได้ดี, สิ่งที่ควรปรับปรุง, เพิ่มน้ำหนัก, คงน้ำหนัก, ลดน้ำหนัก, คำแนะนำครั้งถัดไป ระบุชื่อท่า น้ำหนัก หน่วย จำนวนครั้ง เหตุผล และความล้าที่สังเกตได้ ไม่วินิจฉัยสุขภาพ ปิดท้ายด้วยหัวข้อ ## สรุปสำหรับนาฬิกา ตามด้วยข้อความไทยธรรมดา 3 บรรทัดสั้น ไม่ใช้รหัสหรืออีโมจิ';
+ const question=q+'\nช่วงวันที่ '+from+' ถึง '+to+(sid?' เน้น session_id '+sid:'')+'\nใช้เฉพาะข้อมูลที่มีจริงในช่วงที่ขอ หากไม่สามารถระบุช่วงหรือเซสชันได้ให้แจ้งตรงๆ ไม่เดา เปรียบเทียบย้อนหลังเมื่อมีข้อมูลจริง จัด Markdown ภาษาไทย หัวข้อ ## ภาพรวมการฝึก, สิ่งที่ทำได้ดี, สิ่งที่ควรปรับปรุง, เพิ่มน้ำหนัก, คงน้ำหนัก, ลดน้ำหนัก, คำแนะนำครั้งถัดไป ระบุชื่อท่า น้ำหนัก หน่วย จำนวนครั้ง เหตุผล และความล้าที่สังเกตได้ ไม่วินิจฉัยสุขภาพ ปิดท้ายด้วยหัวข้อ ## สรุปสำหรับนาฬิกา ตามด้วยข้อความไทยธรรมดา 3 บรรทัดสั้น ไม่ใช้รหัสหรืออีโมจิ';
  const d=await api('askAICoach',{question,days,period:{days,start_date:from,end_date:to},session_id:sid});
  const answer=d.answer||d.analysis;if(typeof answer!=='string'||!answer.trim())throw Error('ไม่ได้รับรายงาน AI');
- const marker=answer.match(/(?:^|\\n)#{1,6}\\s*สรุปสำหรับนาฬิกา[^\\n]*\\n([\\s\\S]*)/);
- const short=marker?marker[1].trim().split('\\n').filter(Boolean).slice(0,3).join('\\n'):'';
+ const marker=answer.match(/(?:^|\n)#{1,6}\s*สรุปสำหรับนาฬิกา[^\n]*\n([\s\S]*)/);
+ const short=marker?marker[1].trim().split('\n').map(x=>x.trim()).filter(Boolean).slice(0,3).join('\n'):'';
  return persistAI({report_id:id,session_id:sid,report_type:sid?'workout':'manual',date_from:from,date_to:to,question:q,full_report:answer,short_report:short,created_at:new Date().toISOString()});
 }
 async function finishedAI(sid){
