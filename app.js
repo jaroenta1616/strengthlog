@@ -60,12 +60,26 @@ function loadAdvice(rows,targets,timed){if(timed||!rows.length)return null;const
 const previewCache=new Map();
 async function nextPreview(n,host,sid){
  if(!n)return;
- if(n.load_type==='bodyweight'){host.textContent='น้ำหนักตัว';return}
+ 
  try{
  if(!previewCache.has(sid)){const p=(async()=>{const h=await api('getSeparatedHistory',{source:'strengthlog'});const row=h.records.filter(x=>x.session_id!==sid&&x.program_name===state.program?.name&&(!x.status||x.status==='completed')).sort((a,b)=>String(b.training_date).localeCompare(String(a.training_date)))[0];return row?await api('getWorkoutState',{session_id:row.session_id}):null})();previewCache.set(sid,p);p.catch(()=>previewCache.delete(sid))}
  const prev=await previewCache.get(sid);if(!host.isConnected)return;
- const rows=(prev?.sets||[]).filter(x=>x.exercise_id===n.exercise_id&&x.actual&&x.actual.weight!==''&&x.actual.weight!=null);
- const sides=[...new Set(rows.map(x=>x.side))];host.textContent=sides.length?sides.map(side=>{const rr=rows.filter(x=>x.side===side);return (side==='left'?'ซ้าย ':side==='right'?'ขวา ':'')+[...new Set(rr.map(x=>loadLabel(x.actual.weight,x.actual.unit)))].join(' / ')}).join(' · ')+' (ครั้งก่อน)':'ยังไม่มีน้ำหนักครั้งก่อน';
+ const rows=(prev?.sets||[]).filter(x=>x.exercise_id===n.exercise_id&&x.actual);
+ const sides=[...new Set(rows.map(x=>x.side))];
+ host.textContent=n.load_type==='bodyweight'?'น้ำหนักตัว':sides.length?sides.map(side=>{const rr=rows.filter(x=>x.side===side&&x.actual.weight!==''&&x.actual.weight!=null);return (side==='left'?'ซ้าย ':side==='right'?'ขวา ':'')+([...new Set(rr.map(x=>loadLabel(x.actual.weight,x.actual.unit)))].join(' / ')||'ไม่ทราบน้ำหนัก')}).join(' · ')+' (ครั้งก่อน)':'ยังไม่มีน้ำหนักครั้งก่อน';
+ const panel=host.parentElement.parentElement;panel.querySelector('.nextEffort')?.remove();
+ const detail=document.createElement('div');detail.className='nextEffort';detail.style.cssText='font-size:12px;margin-top:5px;line-height:1.5';
+ const labels=['','เบา','กลาง','หนัก'],colors=['','#15803d','#a16207','#dc2626'];
+ const valid=rows.filter(x=>[1,2,3].includes(Number(x.actual.effort)));
+ if(!valid.length){detail.textContent='ยังไม่มีคะแนนความหนักครั้งก่อน';panel.append(detail);return}
+ const avg=valid.reduce((sum,x)=>sum+Number(x.actual.effort),0)/valid.length;
+ const level=avg<1.5?1:avg<2.5?2:3;
+ const heading=document.createElement('strong');heading.style.color=colors[level];heading.textContent=labels[level]+' · '+avg.toFixed(2)+'/3'+(valid.length<rows.length?' (ข้อมูลบางเซต)':'');detail.append(heading);
+ for(const side of sides){const rr=rows.filter(x=>x.side===side);const line=document.createElement('div');line.style.cssText='display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center';if(side==='left'||side==='right'){const l=document.createElement('strong');l.textContent=side==='left'?'ซ้าย':'ขวา';line.append(l)}
+ for(const x of rr){const e=Number(x.actual.effort),timed=x.tracking_type==='time'||Number(x.target_seconds)>0;const count=timed?x.actual.duration_seconds:x.actual.reps,target=timed?x.target_seconds:x.target_reps;const span=document.createElement('span');span.style.color=colors[e]||'inherit';span.textContent='S'+x.set_number+' '+(count??'—')+(target?'/'+target:'')+(timed?'s':'')+' · '+(labels[e]||'ไม่ทราบ');line.append(span)}detail.append(line)}
+ const timed=n.tracking_type==='time'||Number(n.target_seconds)>0;
+ if(!timed&&n.load_type!=='bodyweight'&&valid.length===rows.length){const advice=loadAdvice(rows.map(x=>({...x.actual,side:x.side,set_number:x.set_number})),rows,false);if(advice){const p=document.createElement('div');p.textContent=advice.label;detail.append(p)}}
+ panel.append(detail);
  }catch(e){if(host.isConnected)host.textContent='โหลดน้ำหนักครั้งก่อนไม่ได้'}
 }
 function renderWorkout(reset){
@@ -118,7 +132,7 @@ function renderWorkout(reset){
  add('batchSave','ข้ามท่า',async()=>{if(!confirm('ข้ามท่านี้โดยไม่บันทึกเซตที่เหลือ?'))return;skipped.push(n.program_exercise_id);localStorage.setItem(skipKey,JSON.stringify(skipped));localStorage.removeItem(key);renderWorkout(true)},'muted skipButton');
  }
  if(skipped.length){view.insertAdjacentHTML('beforeend','<div class="skipSummary">ข้าม '+skipped.length+' ท่า · <span id="undoSkip"></span></div>');add('undoSkip','กลับไปท่าที่ข้าม',async()=>{if(n&&draft&&Object.values(draft.rows).some(r=>r.effort)&&!confirm('ละทิ้งข้อมูลที่ยังไม่ได้บันทึก?'))return;localStorage.removeItem(skipKey);localStorage.removeItem(key);renderWorkout(true)},'muted');}
- view.insertAdjacentHTML('beforeend','<div class="finishCompact" id="finish"></div>');if(Number(state.completed_sets)===0){add('finish','ยกเลิกการฝึก',async()=>{if(!confirm('ยกเลิกการฝึกครั้งนี้? ข้อมูลที่ยังไม่ได้บันทึกจะถูกละทิ้ง'))return;await api('cancelWorkout',{session_id:sid});localStorage.removeItem(key);localStorage.removeItem(skipKey);state=null;rest=0;await workout()},'muted')}else add('finish','จบการฝึก',async()=>{if(n&&draft&&Object.values(draft.rows).some(r=>r.effort)&&!confirm('ยังมีเซตที่อาจไม่ได้บันทึก ต้องการจบการฝึกหรือไม่?'))return;if(!confirm('ยืนยันจบการฝึก?'))return;const r=await api('finishWorkout',{session_id:sid,allow_incomplete:true});localStorage.removeItem(key);localStorage.removeItem(skipKey);state=null;rest=0;view.innerHTML=card('ฝึกเสร็จแล้ว','<div class="metric">'+duration(r.duration_seconds)+'</div><p>'+r.completed_sets+' เซต</p><div id="finishedAI"></div>');await finishedAI(sid)},'green');tick()
+ view.insertAdjacentHTML('beforeend','<div class="finishCompact" id="finish"></div>');if(Number(state.completed_sets)===0){add('finish','ยกเลิกการฝึก',async()=>{if(!confirm('ยกเลิกการฝึกครั้งนี้? ข้อมูลที่ยังไม่ได้บันทึกจะถูกละทิ้ง'))return;await api('cancelWorkout',{session_id:sid});localStorage.removeItem(key);localStorage.removeItem(skipKey);state=null;rest=0;await workout()},'muted')}else add('finish','จบการฝึก',async()=>{if(n&&draft&&Object.values(draft.rows).some(r=>r.effort)&&!confirm('ยังมีเซตที่อาจไม่ได้บันทึก ต้องการจบการฝึกหรือไม่?'))return;if(!confirm('ยืนยันจบการฝึก?'))return;const r=await api('finishWorkout',{session_id:sid,allow_incomplete:true});localStorage.removeItem(key);localStorage.removeItem(skipKey);state=null;rest=0;view.innerHTML=card('ฝึกเสร็จแล้ว','<div class="metric">'+duration(r.duration_seconds)+'</div><p>'+r.completed_sets+' เซต</p>');previewCache.delete(sid)},'green');tick()
 }
 async function history(source='all'){view.innerHTML='<h1>ประวัติการฝึก</h1><div class="row" id="filters"></div><p id="historyCount">กำลังโหลดข้อมูล…</p><div id="hist"></div>';[['all','ทั้งหมด'],['coros','COROS (ประวัติเดิม)'],['strengthlog','StrengthLog']].forEach(([k,v])=>add('filters',v,()=>history(k),k===source?'':'muted'));let d;try{d=await api('getSeparatedHistory',{source});$('historyCount').textContent=num(d.total_count)+' ครั้ง · '+num(d.total_sets)+' เซต'}catch(e){if($('historyCount'))$('historyCount').textContent='โหลดประวัติไม่สำเร็จ: '+e.message;return}d.records.forEach(r=>{const el=document.createElement('article');el.className='card';el.innerHTML='<h3>'+esc(r.program_name)+'</h3><p>'+esc(r.training_date)+' · '+num(r.total_sets)+' เซต</p><p>'+esc(r.source_label)+'</p>';if(!r.read_only)el.append(button('รายละเอียด',async()=>{const s=await api('getWorkoutState',{session_id:r.session_id});view.innerHTML=card(r.program_name,table(s.sets.filter(x=>x.actual).map(x=>({...x.actual,name:x.exercise_name,weight:loadLabel(x.actual.weight,x.actual.unit)})),[['name','ท่า'],['weight','น้ำหนัก'],['reps','ครั้ง'],['effort','หนัก']]))}));$('hist').append(el)})}
 let progressDays=90;
@@ -161,7 +175,7 @@ function coachMarkup(raw){
 }
 function coachReports(){const v=JSON.parse(localStorage.getItem(coachKey)||'[]');if(!Array.isArray(v))throw Error('ประวัติ AI ไม่ถูกต้อง');return v}
 function coachDate(t){return new Date(t).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'})}
-const aiAutoKey='sl_ai_auto_v2',aiPendingKey='sl_ai_pending_v2';
+const aiPendingKey='sl_ai_pending_v2';
 const thaiDay=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Bangkok'});
 const aiDayOffset=n=>new Date(Date.now()-n*86400000).toLocaleDateString('en-CA',{timeZone:'Asia/Bangkok'});
 function pendingAI(){try{return JSON.parse(localStorage.getItem(aiPendingKey)||'[]')}catch{return []}}
@@ -181,14 +195,9 @@ async function createAIReport(q,from,to,sid=''){
  const short=marker?marker[1].trim().split('\n').map(x=>x.trim()).filter(Boolean).slice(0,3).join('\n'):'';
  return persistAI({report_id:id,session_id:sid,report_type:sid?'workout':'manual',date_from:from,date_to:to,question:q,full_report:answer,short_report:short,created_at:new Date().toISOString()});
 }
-async function finishedAI(sid){
- const host=$('finishedAI');if(!host)return;
- const analyze=async()=>{host.textContent='กำลังวิเคราะห์ AI…';try{const r=await createAIReport('วิเคราะห์การฝึกครั้งที่เพิ่งจบ',thaiDay(),thaiDay(),sid);host.textContent='บันทึกรายงาน AI แล้ว';host.append(button('เปิดรายงาน',()=>show('coach')))}catch(e){host.textContent='บันทึกการฝึกสำเร็จ แต่ AI ไม่สำเร็จ: '+e.message;host.append(button('ลองอีกครั้ง',analyze,'muted'))}};
- if(localStorage.getItem(aiAutoKey)==='yes')await analyze();else host.append(button('วิเคราะห์การฝึกครั้งนี้',async()=>{if(confirm('ยินยอมส่งข้อมูลการฝึกไปยัง OpenAI API?'))await analyze()}));
-}
 async function coach(){
- view.innerHTML='<h1>AI Coach</h1>'+card('วิเคราะห์การฝึก','<p id="aiQuota"></p><p><label><input type="checkbox" style="width:auto" id="autoAI"> วิเคราะห์อัตโนมัติเมื่อจบการฝึก (ยินยอมส่งข้อมูลไป OpenAI API)</label></p><label>ช่วงเวลา <select id="aiDays"><option value="1">วันนี้</option><option value="5">5 วัน</option><option value="7" selected>7 วัน</option><option value="14">14 วัน</option><option value="30">30 วัน</option><option value="custom">กำหนดเอง</option></select></label><div id="aiDates" hidden><label>จาก <input type="date" id="aiFrom"></label><label>ถึง <input type="date" id="aiTo"></label></div><textarea id="question" maxlength="2200" placeholder="คำถามเพิ่มเติม (ไม่บังคับ)"></textarea><p><label><input type="checkbox" style="width:auto" id="consent"> ยินยอมส่งข้อมูลการฝึกไปยัง OpenAI API</label></p><div class="row" id="aiButtons"></div>')+card('รายงาน AI Coach','<p id="reportDate" class="coachMeta"></p><div id="answer" class="coachReport">เลือกรายงานเพื่อเปิดดู</div><div id="reportActions" class="row"></div>')+card('ประวัติรายงาน','<label>กรองวันที่ <input type="date" id="reportFilter"></label><div id="reportHistory"></div>');
- $('autoAI').checked=localStorage.getItem(aiAutoKey)==='yes';$('autoAI').onchange=()=>localStorage.setItem(aiAutoKey,$('autoAI').checked?'yes':'no');
+ view.innerHTML='<h1>AI Coach</h1>'+card('วิเคราะห์การฝึก','<p id="aiQuota"></p><label>ช่วงเวลา <select id="aiDays"><option value="1">วันนี้</option><option value="5">5 วัน</option><option value="7" selected>7 วัน</option><option value="14">14 วัน</option><option value="30">30 วัน</option><option value="custom">กำหนดเอง</option></select></label><div id="aiDates" hidden><label>จาก <input type="date" id="aiFrom"></label><label>ถึง <input type="date" id="aiTo"></label></div><textarea id="question" maxlength="2200" placeholder="คำถามเพิ่มเติม (ไม่บังคับ)"></textarea><p><label><input type="checkbox" style="width:auto" id="consent"> ยินยอมส่งข้อมูลการฝึกไปยัง OpenAI API</label></p><div class="row" id="aiButtons"></div>')+card('รายงาน AI Coach','<p id="reportDate" class="coachMeta"></p><div id="answer" class="coachReport">เลือกรายงานเพื่อเปิดดู</div><div id="reportActions" class="row"></div>')+card('ประวัติรายงาน','<label>กรองวันที่ <input type="date" id="reportFilter"></label><div id="reportHistory"></div>');
+
  $('aiFrom').value=aiDayOffset(6);$('aiTo').value=thaiDay();$('aiDays').onchange=()=>{$('aiDates').hidden=$('aiDays').value!=='custom'};
  const display=r=>{$('reportDate').textContent=(r.date_from||'')+' – '+(r.date_to||'')+' · '+r.question;$('answer').innerHTML=coachMarkup(r.full_report);$('reportActions').replaceChildren();add('reportActions','ส่งออก TXT',()=>{const url=URL.createObjectURL(new Blob([r.full_report],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='StrengthLog-AI.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)},'muted')};
  let rows=[];const render=()=>{const h=$('reportHistory');h.replaceChildren();const f=$('reportFilter').value;for(const r of rows.filter(r=>!f||(r.date_from<=f&&r.date_to>=f))){const el=document.createElement('div');el.className='coachHistoryItem';const p=document.createElement('p');p.textContent=r.date_from+' – '+r.date_to+' · '+r.question;el.append(p,button('เปิดดู',()=>display(r),'muted'));h.append(el)}if(!h.children.length)h.textContent='ยังไม่มีรายงานในช่วงนี้'};
